@@ -1,5 +1,9 @@
 # Фактическое состояние проекта
 
+## Итоговое решение владельца — 04.11.2026
+
+Активная разработка прекращена; [#79](https://github.com/inte11ectua1/skinulis/issues/79) закрыта как `not_planned`, [#80](https://github.com/inte11ectua1/skinulis/issues/80) отменена, [#84](https://github.com/inte11ectua1/skinulis/issues/84) закрыта как `completed`. Последний подтверждённый production SHA — `c9ec9ce`. Решение о закрытии не является подтверждением всех требований курса. [Финальный комментарий](https://github.com/inte11ectua1/skinulis/issues/79#issuecomment-6640687825), [матрица DoD](reviews/M6_ACCEPTANCE_REPORT.md). Ниже сохранены исторические срезы, включая состояние M6 до закрытия #79.
+
 ## Текущий срез — 04.11.2026
 
 [Полный post-release аудит](reviews/POST_RELEASE_AUDIT_2026-11-04.md) и
