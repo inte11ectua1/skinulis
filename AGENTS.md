@@ -1,3 +1,5 @@
+> **Актуализация 02.12.2026:** production на FirstVDS, release `95894dd`, один polling; [evidence и ограничения](docs/reviews/FIRSTVDS_PRODUCTION_2026-12-02.md). AWS-срезы ниже исторические. Новые rollout требуют отдельного разрешения.
+
 # AGENTS.md — правила для Codex в репозитории «Скинулись»
 
 ## Цель

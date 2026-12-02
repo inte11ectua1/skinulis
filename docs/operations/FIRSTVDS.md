@@ -1,6 +1,6 @@
 # FirstVDS — восстановление production
 
-Подготовка 02.12.2026. Публичный rollout **ещё не выполнен**.
+Production восстановлен 02.12.2026. [Фактическое evidence](../reviews/FIRSTVDS_PRODUCTION_2026-12-02.md).
 
 ## Назначение и доступ
 
@@ -17,7 +17,7 @@
   DB, API и Docker socket не публикуются. Docker published ports обходят обычные UFW
   input rules, поэтому отсутствие `ports` у DB/API проверяется отдельно.
 
-## Актуальный транспорт после принятия этого PR
+## Действующий транспорт
 
 `trusted push-main CI → Release publish GHCR SHA/digest → independent production
 Environment approval → SSH → прежний deployment controller → Compose`.
@@ -37,20 +37,20 @@ prevent self-review, protected branches, admin bypass запрещён.
 Variables: SSH_HOST, SSH_USER=skinulis-deploy, SSH_PORT=22, SSH_DEPLOY_DIR=/opt/skinulis.
 Secrets: SSH_PRIVATE_KEY (отдельный CI key), SSH_KNOWN_HOSTS (проверенный ED25519).
 PRODUCTION_ROLLOUT_ENABLED=false до отдельного разрешения на rollout.
-Старые AWS variables пока сохраняются для истории и не используются новым workflow.
+Старые AWS destination variables удалены после успешного защищённого check-transport.
 
 ## Runtime
 
 `/opt/skinulis/production.env` — 0600, владелец deployment user; state/backups — 0700.
 Новые POSTGRES_PASSWORD/JWT_SECRET_KEY/BOT_SERVICE_TOKEN сгенерированы независимо
-на сервере, не копируются в GitHub и не раскрываются. Telegram token пока пустой.
+на сервере, не копируются в GitHub и не раскрываются. Telegram token введён владельцем скрытым вводом; один polling запущен с разрешения.
 POSTGRES_VOLUME=skinulis-production-postgres, project=skinulis-production.
 External volumes сохраняют имена; Caddy data/config принадлежат UID10001.
 Приложение собирается только на runner и получается из GHCR по digest.
 
 Владелец 02.12 разрешил пустую пользовательскую БД. Проверенный encrypted backup
 02.11 восстановлен в изоляции: schema0006, 11 таблиц, 0 пользователей/групп/расходов/компенсаций.
-Более поздние данные не восстановлены. Private PostgreSQL подготовлен без миграций: отдельный admin пароль сохранён только
+Более поздние данные не восстановлены. PostgreSQL17.11 мигрирован до `0007_user_display_name`: отдельный admin пароль сохранён только
 на сервере, runtime LOGIN/owner и DDL проверены новыми соединениями,
 SUPERUSER/CREATEDB/CREATEROLE/REPLICATION/BYPASSRLS сняты.
 Bootstrap PostgreSQL role OID10 сохранена под техническим именем с NOLOGIN/password NULL;
@@ -78,42 +78,52 @@ ssh -t -i ~/.ssh/skinulis_firstvds_admin -o StrictHostKeyChecking=yes skinulis-a
 скрытый prompt, валидируется локально и записывается в существующий env, без передачи
 в аргументах процесса и без печати. До отдельного разрешения rollout бот не запускается.
 
-## Порядок приёмки и демонстрации
+## Повтор deployment для демонстрации
 
-1. Merge security PR #89 после независимого review; обновить/recheck PR #88.
-2. Review/merge FirstVDS transport PR; дождаться нового push-main CI 5/5 и publish.
-3. Release из main: operation=check-transport, exact verified SHA,
-   enable_polling=false, rollback_compatible=false; независимый Environment approval.
-   Локальный SSH не заменяет этот GitHub runner check.
-4. После подготовки данных/токена и отдельного разрешения: flag=true,
-   operation=deploy, sha=полный verified main, enable_polling=true,
-   rollback_compatible=false; approval Олега/Леры. После попытки flag=false.
-5. Реально проверить HTTPS chain, /health database=ok, exact /version,
-   /docs, /openapi.json, private /internal, containers/revision/volumes,
-   один polling, JSON/privacy/rotation, backup и изолированный restore.
-6. Повторный deploy того же SHA: controller не содержит раннего возврата по равенству
-   SHA; publish переиспользует образ, controller снова выполняет orchestration/migrate/probes.
-   Это анализ кода; реальная длительность/сохранность данных при повторе пока не измерены.
+Уже выполнены первый запуск и один разрешённый повтор. Разрешение на последующие
+запуски не подразумевается: сначала получить согласие владельца на краткую остановку
+API/бота. Не менять runtime secrets, volume names или database project.
 
-**Продуктовые сценарии и официальная учебная приёмка не объявляются пройденными
-на основании этой подготовки.** Старые AWS отчёты остаются историческими.
+1. Проверить полный SHA и trusted push-main CI, GHCR digest и OCI revision.
+   Проверенный релиз: `95894dd4d2e3b17603b6d67adcdec4feec81d42b`.
+2. После отдельного разрешения установить repository flag
+   `PRODUCTION_ROLLOUT_ENABLED=true`.
+3. Actions → Release → Run workflow, branch `main`; `sha` — полный проверенный SHA,
+   `operation=deploy`, `enable_polling=true`, `rollback_compatible=false`.
+   Polling допустим только с отдельным разрешением владельца.
+4. Олег или Лера: Review deployments → production → Approve and deploy.
+   Не обходить Environment и не заменять workflow ручным запуском Compose.
+5. Дождаться guard/publish/deploy success. Publish переиспользует immutable образ
+   того же SHA, но controller действительно останавливает writers, запускает migrate,
+   пересоздаёт API/бота и повторяет health/version/HTTPS probes.
+6. После любой завершившейся попытки вернуть flag `false` и проверить значение.
+7. Проверить /health, exact /version, контейнеры, один polling, сохранность данных,
+   отсутствие restart/OOM/ConflictError. Не выполнять destructive rollback/downgrade.
 
-## Проверки подготовки (02.12.2026)
+Первый deploy job занял 84 секунды (SSH/controller 70), повтор — 75 секунд
+(SSH/controller 62). Это длительность job без ожидания человеческого approval,
+а не гарантированная длительность недоступности. Данные всех таблиц до/после
+повтора совпали, volume PostgreSQL сохранён. Подробные ссылки и ограничения —
+в evidence выше.
 
-- Security PR #89: CI 5/5, 1382 unit +458 PG locally, audit clean.
-- FirstVDS transport: 78 профильных тестов; полный unit: 1383 passed,
-  unit-only app+bot branch coverage 84.68% (это не объединённый результат CI).
-- Ruff, format, mypy165, pre-commit/secrets, frozen sync и dependency check пройдены.
-- Docker AMD64 build выполнен локально; на VDS выполнен настоящий GHCR pull
-  SHA047e293/digest7f83c0ef…, revision/source/user/architecture проверены.
-- Только private PostgreSQL17.11 запущен, без портов; новых миграций/публичных сервисов нет.
-- Runtime/admin password-auth и runtime transactional DDL/rollback проверены новыми соединениями.
-- Controller dry-run на VDS прошёл, секреты не печатались.
-- Положительный pinned SSH и отказ при неверном host key проверены с Mac;
-  **GitHub runner check-transport ещё pending до merge**.
-- Firewall TCP22/80/443, Docker API/8000/5432 не опубликованы; admin/deploy reconnect verified.
-- В системе уже имелся zram899MiB. Он сохранён; незашифрованный disk swap не добавлялся.
-- После обновлений ОС reboot не требовался; перезагрузок не выполнялось.
-- Protected Environment не изменён, rollout=false. API/Caddy/polling не запускались.
+## Резервное копирование
 
-Публичный HTTPS и фактический повторный deployment пока NOT VERIFIED.
+Из установленного доверенного release bundle штатный helper:
+
+```sh
+python3 -m scripts.backup_postgres --directory /opt/skinulis/backups
+```
+
+Backup создаётся с ограниченными правами; не публиковать dump и не прикладывать
+его к GitHub. Проверять `pg_restore --list`, SHA256 и восстановление только в
+изолированную PostgreSQL без production volume. Off-host копия зашифрована age;
+identity хранится в macOS Keychain, не в Git или рядом с архивом. Независимая
+офлайн-копия recovery identity пока NOT VERIFIED. Database-only dump не включает
+cluster-global roles/пароли; восстановление требует отдельной подготовки ролей.
+
+## Границы приёмки
+
+HTTPS, API, один live polling и повторный deploy проверены. Владелец подтвердил
+ответ `/start`; полный трёхпользовательский E2E этим не подтверждён. Известный
+foreign-authority absolute-form routing edge возвращает пустой200 вместо отказа;
+строгий routing contract остаётся FAIL. Старые AWS отчёты сохранены как история.

@@ -1,4 +1,4 @@
-> **02.12.2026: восстановление на FirstVDS.** Старый AWS недоступен; новый production ещё не развёрнут. [Действующий план и SSH transport](operations/FIRSTVDS.md). Датированные AWS URL/результаты ниже — история, не доказательство текущего runtime.
+> **02.12.2026: production восстановлен на FirstVDS.** https://stimas03.clodocd.com · release `95894dd` · один Telegram polling. Первый запуск и повтор той же версии прошли защищённый Release; rollout flag возвращён в `false`. [Проверки и ограничения](reviews/FIRSTVDS_PRODUCTION_2026-12-02.md). AWS-отчёты ниже — история.
 
 > **Актуализация 04.11.2026.** Production deployment release `c9ec9ce` выполнен с enable_polling=true; актуальные runtime secrets не читались. Для commands production используется BotFather, EXPECTED_BOT_USERNAME/configure_test_menu относятся к отдельному test bot. Пустой токен в прежних preflight — исторический факт, не текущий диагноз.
 > [Текущий аудит и границы доказательств](reviews/POST_RELEASE_AUDIT_2026-11-04.md).
@@ -23,6 +23,17 @@ private boundary и backup/restore подтверждены. [Current evidence](
 [исторические изолированные проверки старого сервера](operations/T-09_EC2_PREFLIGHT.md).
 Rollout и live Telegram требуют отдельного разрешения Тимура. Secrets только в protected Environment или private
 runtime store на сервере; значения не включать в PR/logs/build args/config output.
+
+## Действующая production-конфигурация — 02.12.2026
+
+GitHub Environment `production`: SSH_HOST, SSH_USER=skinulis-deploy, SSH_PORT=22,
+SSH_DEPLOY_DIR=/opt/skinulis; secrets SSH_PRIVATE_KEY и SSH_KNOWN_HOSTS.
+AWS_ACCOUNT_ID/AWS_ROLE_ARN/AWS_INSTANCE_ID удалены из действующего Environment;
+активный workflow не использует OIDC/SSM. Прежние AWS-настройки ниже исторические.
+Runtime secrets остаются только в server-side `production.env` (0600). PUBLIC_DOMAIN
+равен `stimas03.clodocd.com`; Telegram token введён владельцем скрытым вводом.
+Отдельный PostgreSQL admin credential хранится только на сервере вне runtime env.
+Runtime role ограничена; database-only backup не сохраняет глобальные роли/пароли.
 
 ## Переменные
 
