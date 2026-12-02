@@ -1,37 +1,27 @@
 # Скинулись
 
-**Актуально 04.11.2026:** [PR #85](https://github.com/inte11ectua1/skinulis/pull/85) merged;
-production https://3-25-53-31.sslip.io работает на `c9ec9ce`.
-[Main CI](https://github.com/inte11ectua1/skinulis/actions/runs/41824303985)5/5,
-1382 unit +458 PostgreSQL, branch coverage94,10%;
-[protected deploy](https://github.com/inte11ectua1/skinulis/actions/runs/41836839608)
-success с polling=true и Environment approval Леры. Владелец подтвердил новый
-@skinulis_expenses_bot и меню BotFather. Rollout flag=false.
-[Текущий аудит/ограничения](docs/reviews/POST_RELEASE_AUDIT_2026-11-04.md):
-M6 не закрыт, routing absolute-form FAIL; read-only runtime follow-up04.11 VERIFIED.
-Датированные M1–M5 срезы ниже — история, не текущая версия/статус polling.
+Учебный сервис совместных расходов: Telegram-бот, самостоятельный REST API и PostgreSQL. Участники создают группы, распределяют расходы, смотрят балансы и подтверждают компенсации после внешних переводов.
 
-Учебный сервис совместных расходов с Telegram-ботом, FastAPI и PostgreSQL.
+**Статус:** активная разработка завершена по решению владельца 04.11.2026 ([#79](https://github.com/inte11ectua1/skinulis/issues/79)). Последний подтверждённый production-релиз — `c9ec9ce` (04.11.2026); это датированное подтверждение, а не текущая проверка доступности. Полная учебная приёмка учитывается отдельно.
 
-**O-07 merged (PR #53, проверено 31.10.2026):** ручные компенсации: POST/GET `/groups/{group_id}/settlements`,
-POST `/settlements/{settlement_id}/{confirm,reject,cancel}` и `/internal` mirrors.
-Создаёт verified sender, подтверждает/отклоняет receiver, отменяет sender.
-Pending не меняет баланс; confirm проверяет свежий долг под group lock. После
-timeout повторяйте прежние UUID/body: replay возвращает исходное pending-создание,
-актуальный status читайте через GET списка. Банковский перевод происходит вне API.
-[Реализация, права и гонки O-07](docs/finance/O-07_IMPLEMENTATION.md),
-[typed fixtures](docs/finance/fixtures/O-07_SETTLEMENTS.json); OpenAPI `/docs`.
+- [Telegram-бот](https://t.me/skinulis_expenses_bot) · [API](https://3-25-53-31.sslip.io) · [Swagger](https://3-25-53-31.sslip.io/docs)
+- [CI релиза: 5/5, 1840 тестов, branch coverage 94,10%](https://github.com/inte11ectua1/skinulis/actions/runs/41824303985)
+- [Подтверждённое развёртывание](https://github.com/inte11ectua1/skinulis/actions/runs/41836839608)
 
-**O-07N #55 merged PR #57 и L-05 #48 merged PR #54:** защищённый bot-service `POST /internal/settlements/{settlement_id}/notification-claim` выдаёт одноразовое разрешение уведомить получателя (200 server-bound Telegram ID, 204 после claim/terminal/no binding). Alembic 0006 хранит отметку, миграция помечает исторические записи. Бот отправляет одну best-effort private notification **только** после 200 claim, без гарантии доставки и без банковского перевода. [Контракт](docs/contracts/T-08_PENDING_NOTIFICATION.md), [L-05 документация](docs/bot/L-05_SETTLEMENTS.md).
+## Стек и возможности
 
-> **03.11.2026: M5 Delivery завершён и принят по согласованному объёму.** Все T-09 #59/T-10 #60/O-08 #61/L-06 #62/O-09 #76 закрыты; PR #74/#75/#77 merged. [M5 closeout и M6 handoff](docs/operations/M5_CLOSEOUT_M6_HANDOFF.md) · [STATUS](docs/STATUS.md). Исправлена проблема PostgreSQL double checkout: на локальном тесте 100 клиентов HTTP500=0, p95≈956/1098ms; **p95≤500ms остаётся FAIL**: владелец принял отклонение для M5, но M6 обнаружил эту же норму в ТЗ курса; согласование преподавателя не подтверждено. Публичная read-only проверка M6 подтвердила API rollout SHA `f7020cd`, а не baseline M6 `main` `638a976`; Telegram polling выключен. G1 не fully accepted (T-01 #2 закрыта `not_planned`), live G2/G3/G4 и обязательные human APPROVED отдельных PR — M6 audit gaps.
+Python 3.12, uv, FastAPI, aiogram, SQLAlchemy, PostgreSQL, Alembic, Docker Compose, GitHub Actions, GHCR, AWS EC2 и Caddy.
+
+- Профили, группы и одноразовые приглашения.
+- Расходы поровну, вручную и по позициям чека; расчёты в целых копейках.
+- Балансы, план переводов и ручные подтверждаемые компенсации.
+- CI, контейнеризация, защищённый выпуск, HTTPS, health/version и структурированные логи.
 
 ## Начало работы
 
-1. Откройте [START_HERE.md](START_HERE.md) и [AGENTS.md](AGENTS.md).
-2. Изучите [правила продукта](docs/PRODUCT_RULES.md) и [технические решения](docs/TECHNICAL_DECISIONS.md).
-3. Выберите свою [роль](docs/roles) и [дорожную карту](docs/roadmaps).
-4. Следуйте [правилам разработки](CONTRIBUTING.md).
+1. [Локальный запуск](#запуск-api-с-postgresql) и [проверки качества](#проверки-качества).
+2. [Инструкция пользователя](docs/USER_GUIDE.md), [правила продукта](docs/PRODUCT_RULES.md), [технические решения](docs/TECHNICAL_DECISIONS.md).
+3. [Развёртывание](docs/operations/DEPLOYMENT.md), [CONTRIBUTING](CONTRIBUTING.md), [ADR](docs/adr).
 
 ## Команда
 
@@ -39,20 +29,11 @@ timeout повторяйте прежние UUID/body: replay возвращае
 - Олег — финансовый backend и тесты расчётов.
 - Лера — Telegram-клиент и сквозные сценарии.
 
-## Требования курса
+## Требования курса и результаты приёмки
 
-[Официальный репозиторий курса](https://github.com/andrey-limasov/app-conf/).
+[Репозиторий курса](https://github.com/andrey-limasov/app-conf/) · [Definition of Done](https://github.com/andrey-limasov/app-conf/blob/main/definition-of-done.md).
 
-## Этапы и ближайшая работа
-
-- **M1 Skeleton завершён по реализации:** [T-03 #10](https://github.com/inte11ectua1/skinulis/issues/10), [O-02 #11](https://github.com/inte11ectua1/skinulis/issues/11), [L-02 #12](https://github.com/inte11ectua1/skinulis/issues/12), [T-04 #13](https://github.com/inte11ectua1/skinulis/issues/13) закрыты. [CI evidence](docs/operations/CI.md).
-- **M2 Identity завершён по коду:** [T-05 #21 / PR #26](https://github.com/inte11ectua1/skinulis/pull/26), [T-06 #22 / PR #27](https://github.com/inte11ectua1/skinulis/pull/27), [O-03 #23 / PR #31](https://github.com/inte11ectua1/skinulis/pull/31), [L-03 #24 / PR #28](https://github.com/inte11ectua1/skinulis/pull/28) merged, соответствующие Issues closed. Финансовая документация принята через PR #33, UTC API даты через PR #30. G2 требует отдельной проверки.
-- **M3 Expenses завершён:** Олег [O-04 #36 / PR #41](https://github.com/inte11ectua1/skinulis/pull/41) и [O-05 #39 / PR #42](https://github.com/inte11ectua1/skinulis/pull/42) — expense CRUD и snapshots; Лера [L-04 #37 / PR #43](https://github.com/inte11ectua1/skinulis/pull/43) — Telegram expense UI; Тимур [T-07 #35 / PR #44](https://github.com/inte11ectua1/skinulis/pull/44) — audit и regression fixes. Issues закрыты, CI #44 зелёный. G3 не verified без отложенного live Telegram E2E.
-- **M4 Balances/Settlements завершён:** O-06/PR #51, O-07/PR #53, O-07N/PR #57, L-05/PR #54 и T-08/PR #58 — merged/closed. Финансовая история, балансы, manual settlement и best-effort notifications через verified bot actor протестированы реальными HTTP/PostgreSQL и mock Telegram, не live polling.
-- **M5 Delivery завершён (03.11.2026):** Тимур T-09 #59/T-10 #60 и O-09 #76, Олег O-08 #61, Лера L-06 #62 — соответствующие PR merged и Issues закрыты. [Evidence](docs/operations/M5_CLOSEOUT_M6_HANDOFF.md).
-- **M6 Acceptance — единая [#79](https://github.com/inte11ectua1/skinulis/issues/79), Тимур:** DoD audit, clean boot, финансовый QA, offline Telegram, user guide и 3-user demo. Отдельные задачи для Олега/Леры не нужны. [Отчёт](docs/reviews/M6_ACCEPTANCE_REPORT.md), [USER_GUIDE](docs/USER_GUIDE.md), [сценарий smoke/demo](docs/reviews/M6_THREE_USER_DEMO.md). G6 остаётся открыт до внешних подтверждений.
-- **Границы:** G5 технически verified на первом API production rollout; новый `main` не деплоился автоматически. G1/T-01 #2 закрыта `not_planned`, но admin bypass/direct push evidence не закрыты; G2/G3/G4 live Telegram not verified. Не все PR имеют independent submitted APPROVED. Prod rollout, AWS changes, live polling и production stress — только с отдельного разрешения Тимура. [Roadmap](docs/roadmaps/MASTER_ROADMAP.md), [STATUS](docs/STATUS.md).
-
+Результаты, границы проверок и история работ сохранены в [M6 acceptance report](docs/reviews/M6_ACCEPTANCE_REPORT.md), [post-release audit](docs/reviews/POST_RELEASE_AUDIT_2026-11-04.md), [STATUS](docs/STATUS.md) и [roadmap](docs/roadmaps/MASTER_ROADMAP.md). Ниже — подробные этапные инструкции и исторические срезы; даты и SHA относятся к соответствующим проверкам.
 
 ## Telegram-бот: онбординг и группы (L-03)
 
