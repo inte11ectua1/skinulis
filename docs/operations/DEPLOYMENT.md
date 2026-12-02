@@ -1,4 +1,4 @@
-> **02.12.2026: восстановление на FirstVDS.** Старый AWS недоступен; новый production ещё не развёрнут. [Действующий план и SSH transport](FIRSTVDS.md). Датированные AWS URL/результаты ниже — история, не доказательство текущего runtime.
+> **02.12.2026: production восстановлен на FirstVDS.** https://stimas03.clodocd.com · release `95894dd` · один Telegram polling. Первый запуск и повтор той же версии прошли защищённый Release; rollout flag возвращён в `false`. [Проверки и ограничения](../reviews/FIRSTVDS_PRODUCTION_2026-12-02.md). AWS-отчёты ниже — история.
 
 > **Актуализация 04.11.2026.** PR #85 merged; main/release `c9ec9ce`, protected Release41836839608 success с polling input=true. Владелец подтвердил ответы production-бота и новый UI; меню настроено через BotFather. Read-only follow-up04.11 после штатного browser login подтвердил healthy API/db/Caddy/bot, ровно один Python polling на EC2, SQL revision0007 и прежний volume; рестарты/изменения не выполнялись. Это не прежний POLLING OFF и не полная учебная приёмка. Ниже сохранён датированный исходный срез/общий runbook; его прежние статусы не переносятся на04.11.
 > [Текущий аудит и границы доказательств](../reviews/POST_RELEASE_AUDIT_2026-11-04.md).
@@ -22,7 +22,7 @@ PostgreSQL/API/Caddy healthy, migrate exited0, polling выключен.
 false. Новые rollout/live polling требуют новых отдельных разрешений и approval.
 **Актуализация приёмки 03.11.2026:** Issue #59 закрыта `completed` владельцем, M5 принят в ограниченном scope API-first; формулировка `Refs #59` относится к историческому evidence PR, не сегодняшнему состоянию. Последний `main` `0de89b3` (включая O-09) **не развёрнут автоматически**, production SHA первого rollout `f7020cd`. Новые deploy/polling только с явным разрешением. [Handoff](M5_CLOSEOUT_M6_HANDOFF.md).
 
-Текущий destination — новый AWS account/EC2 в Sydney; старый сервер/account не
+Исторический destination 02.11 — новый AWS account/EC2 в Sydney; старый сервер/account не
 менялись. [Preparation](T-09_NEW_AWS_EC2.md) и [исторический отказ SCP старого account](T-09_AWS_READINESS.md)
 сохранены отдельно. [Protected check-transport41401010599](https://github.com/inte11ectua1/skinulis/actions/runs/41401010599)
 успешен; прежний HTTP503 installer исправлен в принятой main.

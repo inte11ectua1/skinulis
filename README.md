@@ -1,18 +1,18 @@
-> **02.12.2026: восстановление на FirstVDS.** Старый AWS недоступен; новый production ещё не развёрнут. [Действующий план и SSH transport](docs/operations/FIRSTVDS.md). Датированные AWS URL/результаты ниже — история, не доказательство текущего runtime.
+> **02.12.2026: production восстановлен на FirstVDS.** https://stimas03.clodocd.com · release `95894dd` · один Telegram polling. Первый запуск и повтор той же версии прошли защищённый Release; rollout flag возвращён в `false`. [Проверки и ограничения](docs/reviews/FIRSTVDS_PRODUCTION_2026-12-02.md). AWS-отчёты ниже — история.
 
 # Скинулись
 
 Учебный сервис совместных расходов: Telegram-бот, самостоятельный REST API и PostgreSQL. Участники создают группы, распределяют расходы, смотрят балансы и подтверждают компенсации после внешних переводов.
 
-**Статус:** активная разработка завершена по решению владельца 04.11.2026 ([#79](https://github.com/inte11ectua1/skinulis/issues/79)). Последний подтверждённый production-релиз — `c9ec9ce` (04.11.2026); это датированное подтверждение, а не текущая проверка доступности. Полная учебная приёмка учитывается отдельно.
+**Статус:** активная разработка завершена по решению владельца 04.11.2026 ([#79](https://github.com/inte11ectua1/skinulis/issues/79)). Production восстановлен 02.12.2026 на FirstVDS, release `95894dd`; HTTPS/API и ответ живого бота проверены. Полная учебная приёмка учитывается отдельно.
 
-- [Telegram-бот](https://t.me/skinulis_expenses_bot) · [API](https://3-25-53-31.sslip.io) · [Swagger](https://3-25-53-31.sslip.io/docs)
-- [CI релиза: 5/5, 1840 тестов, branch coverage 94,10%](https://github.com/inte11ectua1/skinulis/actions/runs/41824303985)
-- [Подтверждённое развёртывание](https://github.com/inte11ectua1/skinulis/actions/runs/41836839608)
+- [Telegram-бот](https://t.me/skinulis_expenses_bot) · [API](https://stimas03.clodocd.com) · [Swagger](https://stimas03.clodocd.com/docs)
+- [CI релиза: 5/5, 1841 тест, branch coverage 94,10%](https://github.com/inte11ectua1/skinulis/actions/runs/46855411292)
+- [Подтверждённое развёртывание](https://github.com/inte11ectua1/skinulis/actions/runs/46860358999)
 
 ## Стек и возможности
 
-Python 3.12, uv, FastAPI, aiogram, SQLAlchemy, PostgreSQL, Alembic, Docker Compose, GitHub Actions, GHCR, AWS EC2 и Caddy.
+Python 3.12, uv, FastAPI, aiogram, SQLAlchemy, PostgreSQL, Alembic, Docker Compose, GitHub Actions, GHCR, FirstVDS и Caddy.
 
 - Профили, группы и одноразовые приглашения.
 - Расходы поровну, вручную и по позициям чека; расчёты в целых копейках.
@@ -448,7 +448,7 @@ branch protection; применённые настройки и доказате
 
 [Deployment runbook](docs/operations/DEPLOYMENT.md) описывает общий API/bot image,
 отдельный production Compose, Caddy HTTPS и публичный отказ `/internal`.
-Локальный compose.yaml сохранён. **02.11.2026 первый production API запущен:**
+Локальный compose.yaml сохранён. **02.11.2026 первый production API запущен (исторический AWS URL):**
 https://3-25-53-31.sslip.io. [Approved Release41428440222](https://github.com/inte11ectua1/skinulis/actions/runs/41428440222)
 развернул exact main SHA `f7020cda3908d7e0c40c0b0f840e322b3d6cfda5` после approval
 pylinolg-max. Trusted HTTPS, health с PostgreSQL, version SHA, docs/OpenAPI,
