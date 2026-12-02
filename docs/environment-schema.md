@@ -1,3 +1,5 @@
+> **02.12.2026: восстановление на FirstVDS.** Старый AWS недоступен; новый production ещё не развёрнут. [Действующий план и SSH transport](operations/FIRSTVDS.md). Датированные AWS URL/результаты ниже — история, не доказательство текущего runtime.
+
 > **Актуализация 04.11.2026.** Production deployment release `c9ec9ce` выполнен с enable_polling=true; актуальные runtime secrets не читались. Для commands production используется BotFather, EXPECTED_BOT_USERNAME/configure_test_menu относятся к отдельному test bot. Пустой токен в прежних preflight — исторический факт, не текущий диагноз.
 > [Текущий аудит и границы доказательств](reviews/POST_RELEASE_AUDIT_2026-11-04.md).
 

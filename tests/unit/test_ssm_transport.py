@@ -116,13 +116,11 @@ def test_iam_templates_limit_identity_instance_and_session_ownership() -> None:
     # No long-lived IAM credentials, EC2/security-group edits, SendCommand or shell document.
     yaml = importlib.import_module("yaml")
     cd = yaml.safe_load((root / ".github/workflows/deploy.yml").read_text())
-    aws_step = next(
-        s
+    assert not any(
+        s.get("uses", "").startswith("aws-actions/")
         for s in cd["jobs"]["deploy"]["steps"]
-        if s.get("uses", "").startswith("aws-actions/")
     )
-    assert "aws-access-key-id" not in aws_step["with"]
-    assert "aws-secret-access-key" not in aws_step["with"]
+    assert "id-token" not in cd["jobs"]["deploy"]["permissions"]
 
 
 def test_ssm_plugin_install_retries_transient_failures_with_pinned_digest() -> None:

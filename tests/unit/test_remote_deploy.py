@@ -12,9 +12,8 @@ from typing import Any
 import pytest
 
 from scripts import remote_deploy as remote
+from scripts.legacy_aws_identity import aws_identity as AWS_IDENTITY
 from scripts.release import IMAGE
-
-AWS_IDENTITY = remote.aws_identity
 
 
 @pytest.fixture
@@ -51,7 +50,7 @@ def ssh_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         AWS_REGION="ap-southeast-2",
     ).items():
         monkeypatch.setenv(key, value)
-    monkeypatch.setattr(remote, "aws_identity", lambda: None)
+    monkeypatch.setattr("scripts.legacy_aws_identity.aws_identity", lambda: None)
 
 
 def test_pinned_ssh_bundle_contains_no_env_or_credentials(
@@ -77,8 +76,10 @@ def test_pinned_ssh_bundle_contains_no_env_or_credentials(
         "HostKeyAlias=host.example.invalid" in args
         and "HostKeyAlgorithms=ssh-ed25519" in args
         and "GlobalKnownHostsFile=/dev/null" in args
-        and any(arg.startswith("ProxyCommand=") for arg in args)
-        and args[-2] == "skinulis-deploy@i-0123456789abcdef0"
+        and "ProxyCommand=none" in args
+        and "ProxyJump=none" in args
+        and "CheckHostIP=yes" in args
+        and args[-2] == "skinulis-deploy@host.example.invalid"
         for args in calls
     )
     assert "--enable-polling" not in calls[-1][-1]
@@ -221,9 +222,9 @@ def test_missing_aws_permissions_prevent_any_ssh_command(
         assert args[0] == "aws"
         return CompletedProcess(args, 1, b"", b"AccessDenied")
 
-    monkeypatch.setattr(remote, "aws_identity", AWS_IDENTITY)
     monkeypatch.setattr(subprocess, "run", denied)
-    assert remote.main() == 1
+    with pytest.raises(RuntimeError):
+        AWS_IDENTITY()
     assert len(calls) == 1
 
 
@@ -256,3 +257,25 @@ def test_transport_uses_guarded_bundle_not_current_workflow_files(
         member = archive.extractfile("scripts/deployment.py")
         assert member is not None
         assert member.read() == b"guarded release content"
+
+
+def test_firstvds_transport_needs_no_aws_credentials(
+    ssh_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    for key in list(os.environ):
+        if key.startswith("AWS_"):
+            monkeypatch.delenv(key)
+    calls: list[list[str]] = []
+
+    def run(args: list[str], **kwargs: Any) -> CompletedProcess[bytes]:
+        calls.append(args)
+        assert args[0] == "ssh"
+        assert "ProxyCommand=none" in args and "ProxyJump=none" in args
+        assert "StrictHostKeyChecking=yes" in args
+        return CompletedProcess(args, 0, b"", b"")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert remote.main() == 0
+    assert len(calls) == 2
