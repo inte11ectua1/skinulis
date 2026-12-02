@@ -1,3 +1,5 @@
+> **02.12.2026: восстановление на FirstVDS.** Старый AWS недоступен; новый production ещё не развёрнут. [Действующий план и SSH transport](docs/operations/FIRSTVDS.md). Датированные AWS URL/результаты ниже — история, не доказательство текущего runtime.
+
 # Скинулись
 
 **Актуально 04.11.2026:** [PR #85](https://github.com/inte11ectua1/skinulis/pull/85) merged;

@@ -335,22 +335,24 @@ def test_workflows_keep_pr_secrets_out_and_deploy_manual_only() -> None:
     assert deploy["permissions"] == {
         "contents": "read",
         "actions": "read",
-        "id-token": "write",
     }
     assert all(
         "id-token" not in cd["jobs"][name]["permissions"]
         for name in ("guard", "publish")
     )
     steps = deploy["steps"]
-    aws = next(s for s in steps if s.get("uses", "").startswith("aws-actions/"))
-    assert aws["with"]["audience"] == "sts.amazonaws.com"
-    assert aws["with"]["unset-current-credentials"] is True
     recheck = next(
         i
         for i, s in enumerate(steps)
         if s.get("run") == "python3 scripts/release.py guard"
     )
-    assert recheck < steps.index(aws)
+    connection = next(
+        i
+        for i, s in enumerate(steps)
+        if "python3 -m scripts.remote_deploy" in s.get("run", "")
+    )
+    assert recheck < connection
+    assert not any(s.get("uses", "").startswith("aws-actions/") for s in steps)
     assert steps[0]["with"]["ref"] == "${{ github.sha }}"
     assert steps[0]["with"]["path"] == "transport"
     assert any(
