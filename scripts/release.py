@@ -72,7 +72,6 @@ def protected_environment(value: dict[str, Any]) -> bool:
     )
 
 
-
 def automatic_environment(value: dict[str, Any]) -> bool:
     """Require protected branches and no extra human deployment gate."""
     policy = value.get("deployment_branch_policy") or {}
@@ -80,7 +79,11 @@ def automatic_environment(value: dict[str, Any]) -> bool:
         value.get("can_admins_bypass") is False
         and policy.get("protected_branches") is True
         and policy.get("custom_branch_policies") is False
-        and value.get("protection_rules") == []
+        and isinstance(value.get("protection_rules"), list)
+        and all(
+            rule.get("type") == "branch_policy"
+            for rule in value["protection_rules"]
+        )
     )
 
 
@@ -133,10 +136,7 @@ def guard() -> None:
         if (
             kind != "workflow_dispatch"
             or (operation == "deploy" and not enabled)
-            or not (
-                protected_environment(policy)
-                or automatic_environment(policy)
-            )
+            or not (protected_environment(policy) or automatic_environment(policy))
         ):
             raise ValueError("Production rollout is disabled or unprotected")
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
