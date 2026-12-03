@@ -1,4 +1,4 @@
-"""Approved Environment-only SSH transport. Never invoked by PR CI."""
+"""Trusted production Environment SSH transport. Never invoked by PR CI."""
 
 import argparse
 import io
@@ -18,7 +18,17 @@ def main(*, check_only: bool = False) -> int:
         if (
             os.environ.get("GITHUB_REPOSITORY") != "inte11ectua1/skinulis"
             or os.environ.get("GITHUB_REF") != "refs/heads/main"
-            or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+            or os.environ.get("GITHUB_EVENT_NAME")
+            not in {"workflow_dispatch", "workflow_run"}
+            or (
+                os.environ.get("GITHUB_EVENT_NAME") == "workflow_run"
+                and (
+                    check_only
+                    or os.environ.get("OPERATION") != "auto-deploy"
+                    or os.environ.get("ENABLE_POLLING") != "true"
+                    or os.environ.get("ROLLBACK_COMPATIBLE") == "true"
+                )
+            )
         ):
             raise ValueError("Untrusted workflow context")
         if not check_only and os.environ.get("PRODUCTION_ROLLOUT_ENABLED") != "true":

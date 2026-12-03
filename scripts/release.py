@@ -72,6 +72,18 @@ def protected_environment(value: dict[str, Any]) -> bool:
     )
 
 
+
+def automatic_environment(value: dict[str, Any]) -> bool:
+    """Require protected branches and no extra human deployment gate."""
+    policy = value.get("deployment_branch_policy") or {}
+    return (
+        value.get("can_admins_bypass") is False
+        and policy.get("protected_branches") is True
+        and policy.get("custom_branch_policies") is False
+        and value.get("protection_rules") == []
+    )
+
+
 def guard() -> None:
     if (
         os.environ["GITHUB_REPOSITORY"] != REPOSITORY
@@ -104,14 +116,27 @@ def guard() -> None:
         j["name"] for j in jobs if j["conclusion"] == "success"
     }:
         raise ValueError("Required CI jobs did not all succeed")
-    if os.environ.get("OPERATION") in {"deploy", "check-transport"}:
+    operation = os.environ.get("OPERATION")
+    enabled = os.environ.get("ROLLOUT_ENABLED") == "true"
+    if operation == "auto-deploy":
+        if (
+            kind != "workflow_run"
+            or run.get("event") != "push"
+            or not enabled
+            or os.environ.get("INPUT_SHA") != target
+            or command(["git", "rev-parse", "origin/main"]) != target
+            or not automatic_environment(github("environments/production"))
+        ):
+            raise ValueError("Automatic rollout requires the latest trusted main")
+    elif operation in {"deploy", "check-transport"}:
+        policy = github("environments/production")
         if (
             kind != "workflow_dispatch"
-            or (
-                os.environ.get("OPERATION") == "deploy"
-                and os.environ.get("ROLLOUT_ENABLED") != "true"
+            or (operation == "deploy" and not enabled)
+            or not (
+                protected_environment(policy)
+                or automatic_environment(policy)
             )
-            or not protected_environment(github("environments/production"))
         ):
             raise ValueError("Production rollout is disabled or unprotected")
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:

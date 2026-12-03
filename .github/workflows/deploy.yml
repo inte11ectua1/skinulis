@@ -27,7 +27,7 @@ on:
 
 permissions: {}
 
-# Serialize publications and approved deployments. Never cancel a running migration.
+# Serialize publications and deployments. Never cancel a running migration.
 concurrency:
   group: skinulis-production-release
   cancel-in-progress: false
@@ -97,11 +97,14 @@ jobs:
 
   deploy:
     needs: [guard, publish]
-    # Read-only connection checks do not enable rollout. Both modes need approval.
+    # Automatic rollout is a standing operator opt-in; manual recovery remains available.
     if: >-
-      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-      (inputs.operation == 'check-transport' ||
-       (inputs.operation == 'deploy' && vars.PRODUCTION_ROLLOUT_ENABLED == 'true'))
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_run' &&
+        vars.PRODUCTION_ROLLOUT_ENABLED == 'true') ||
+       (github.event_name == 'workflow_dispatch' &&
+        (inputs.operation == 'check-transport' ||
+         (inputs.operation == 'deploy' && vars.PRODUCTION_ROLLOUT_ENABLED == 'true'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     environment: production
@@ -117,12 +120,12 @@ jobs:
           path: transport
           fetch-depth: 0
           persist-credentials: false
-      - name: Recheck trusted SHA and Environment after independent approval
+      - name: Recheck trusted SHA and production policy before SSH
         working-directory: transport
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_SHA: ${{ needs.guard.outputs.sha }}
-          OPERATION: ${{ inputs.operation }}
+          OPERATION: ${{ github.event_name == 'workflow_run' && 'auto-deploy' || inputs.operation }}
           ROLLOUT_ENABLED: ${{ vars.PRODUCTION_ROLLOUT_ENABLED }}
         run: python3 scripts/release.py guard
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -130,14 +133,14 @@ jobs:
           ref: ${{ needs.guard.outputs.sha }}
           path: release
           persist-credentials: false
-      - name: Approved SSH to FirstVDS (dedicated key and pinned host key)
+      - name: Trusted SSH to FirstVDS (dedicated key and pinned host key)
         working-directory: transport
         env:
           PRODUCTION_ROLLOUT_ENABLED: ${{ vars.PRODUCTION_ROLLOUT_ENABLED }}
           RELEASE_SHA: ${{ needs.guard.outputs.sha }}
           APP_IMAGE: ${{ needs.publish.outputs.image }}
-          ENABLE_POLLING: ${{ inputs.enable_polling }}
-          ROLLBACK_COMPATIBLE: ${{ inputs.rollback_compatible }}
+          ENABLE_POLLING: ${{ github.event_name == 'workflow_run' && 'true' || inputs.enable_polling }}
+          ROLLBACK_COMPATIBLE: ${{ github.event_name == 'workflow_dispatch' && inputs.rollback_compatible || 'false' }}
           SSH_HOST: ${{ vars.SSH_HOST }}
           SSH_USER: ${{ vars.SSH_USER }}
           SSH_PORT: ${{ vars.SSH_PORT }}
@@ -145,7 +148,7 @@ jobs:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
           RELEASE_BUNDLE_DIR: ${{ github.workspace }}/release
-          OPERATION: ${{ inputs.operation }}
+          OPERATION: ${{ github.event_name == 'workflow_run' && 'auto-deploy' || inputs.operation }}
         run: |
           if [[ "$OPERATION" == check-transport ]]; then
             python3 -m scripts.remote_deploy --check-connection
