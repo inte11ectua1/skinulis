@@ -1,3 +1,5 @@
+> **Новая политика автоматического rollout (после merge данного изменения и настройки GitHub).** CI на PR и main сохраняется. Успешный push-main CI публикует образ; при repository variable `PRODUCTION_ROLLOUT_ENABLED=true` запускает автоматический deploy последнего main SHA на FirstVDS с одним polling. Production Environment должен разрешать только protected branches, без required reviewers/wait timer и без admin bypass. Включение переменной владельцем — постоянное разрешение на автоматический rollout и polling; false останавливает новые автоматические выкладки. SSH secrets остаются только в production Environment. Ручной Release остаётся для диагностики и восстановления; rollback_compatible автоматически не разрешается. Старые инструкции ниже относятся к историческому ручному режиму. До настройки и успешного CI/deploy новый режим не считать проверенным.
+
 > **Актуализация 02.12.2026:** production на FirstVDS, release `95894dd`, один polling; [evidence и ограничения](docs/reviews/FIRSTVDS_PRODUCTION_2026-12-02.md). AWS-срезы ниже исторические. Новые rollout требуют отдельного разрешения.
 
 # AGENTS.md — правила для Codex в репозитории «Скинулись»

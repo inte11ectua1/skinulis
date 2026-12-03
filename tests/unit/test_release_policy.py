@@ -318,7 +318,7 @@ def test_registry_errors_are_not_treated_as_absent_tags(
         registry.digest(SHA)
 
 
-def test_workflows_keep_pr_secrets_out_and_deploy_manual_only() -> None:
+def test_workflows_keep_pr_secrets_out_and_allow_trusted_auto_deploy() -> None:
     # PyYAML is already locked through pre-commit; no extra dependency is introduced.
     yaml = importlib.import_module("yaml")
     root = Path(__file__).resolve().parents[2]
@@ -362,6 +362,7 @@ def test_workflows_keep_pr_secrets_out_and_deploy_manual_only() -> None:
     )
     assert (
         "workflow_dispatch" in deploy["if"]
+        and "workflow_run" in deploy["if"]
         and "PRODUCTION_ROLLOUT_ENABLED" in deploy["if"]
     )
     assert cd[True]["workflow_dispatch"]["inputs"]["enable_polling"]["default"] is False
@@ -369,3 +370,44 @@ def test_workflows_keep_pr_secrets_out_and_deploy_manual_only() -> None:
         for step in job["steps"]:
             if "uses" in step:
                 assert len(step["uses"].split("@")[1]) == 40
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["valid", "disabled", "stale", "wrong_sha", "manual", "reviewers", "ci_manual"],
+)
+def test_automatic_rollout_requires_latest_trusted_push(
+    guard_env: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    monkeypatch.setenv("OPERATION", "auto-deploy")
+    monkeypatch.setenv("ROLLOUT_ENABLED", "false" if case == "disabled" else "true")
+    if case == "wrong_sha":
+        monkeypatch.setenv("INPUT_SHA", "c" * 40)
+    if case == "manual":
+        monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+
+    def config(path: str) -> dict[str, Any]:
+        if path == "environments/production":
+            return environment() | {
+                "protection_rules": environment()["protection_rules"]
+                if case == "reviewers"
+                else []
+            }
+        if case == "ci_manual" and path == "actions/runs/99":
+            return run_data() | {"event": "workflow_dispatch"}
+        return api(path)
+
+    def command(args: list[str]) -> str:
+        if "rev-parse" in args:
+            return "c" * 40 if case == "stale" else SHA
+        return ""
+
+    monkeypatch.setattr(release, "github", config)
+    monkeypatch.setattr(release, "command", command)
+    if case == "valid":
+        release.guard()
+        assert guard_env.exists()
+    else:
+        with pytest.raises(ValueError):
+            release.guard()
+        assert not guard_env.exists()
