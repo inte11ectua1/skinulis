@@ -20,7 +20,9 @@ GHCR publication сохраняет SHA tag write-once, проверку OCI sou
 Только deploy job получает Environment SSH secrets. Дополнительное разрешение
 `pull-requests: read` нужно для проверки PR/reviews; новых write permissions нет.
 Pinned ED25519 host key, отдельный deploy key, safe bundle, concurrency без отмены
-миграций и server-side flock сохранены. Автоматический rollback/downgrade запрещён.
+миграций и server-side flock сохранены. Автоматический downgrade/restore БД запрещён.
+Прежний controller может вернуть предыдущий image при ошибке только если revision
+БД не изменилась; auto rollout не включает rollback_compatible для новой схемы.
 
 При постоянном opt-in автоматический deploy использует **один polling**, а не второй
 бот: controller останавливает старых writers, выполняет миграции, запускает текущую
