@@ -522,6 +522,7 @@ def test_parallel_suites_preserve_required_checks_and_complete_coverage() -> Non
     assert '[[ "$INTEGRATION" == success ]]' in commands["tests"]
     assert jobs["integration-tests"]["strategy"]["matrix"]["shard"] == [0, 1, 2]
     assert jobs["integration-tests"]["strategy"]["fail-fast"] is False
+    assert "--count 3 --output shard-files.txt" in commands["integration-tests"]
     for index in range(3):
         assert (
             f"test -s coverage-data/.coverage.integration-{index}" in commands["tests"]

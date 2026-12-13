@@ -25,16 +25,16 @@ Production/AWS, secrets, variables, Environment и branch protection не изм
 - Добавлены3 реальные проверки отсутствия committed-row и identity-sequence leakage.
   Первый эксперимент обнаружил утечку аварийного trigger между тестами; она
   исправлена изоляцией DDL-тестов, без удаления/skip/xfail проверок rollback.
-- Unit и integration выполняются параллельно. Integration matrix имеет2 независимых
+- Unit и integration выполняются параллельно. Integration matrix имеет3 независимых
   runner-а, PostgreSQL services и БД. По полному `--collect-only -m integration`
-  целые файлы распределяются на231 и230 тестов. Collection не запускает fixtures
+  целые файлы распределяются на154,154 и153 теста. Collection не запускает fixtures
   и не считается вторым прогоном тестов. Manifest проверяется на полноту; пустой
   shard/ошибка collection — отказ. Новые test files автоматически учитываются.
-- `pytest-xdist` не добавлен: изоляция отдельных runner-ов позволяет получить два
+- `pytest-xdist` не добавлен: изоляция отдельных runner-ов позволяет получить три
   worker-а без новой зависимости и совместного доступа к одной PostgreSQL.
 - Обязательные `lint`, `types`, `tests`, `docker-build`, `ci` сохранены. `tests`
   с always() требует успеха unit и **всех** matrix workers. После проверки наличия
-  трёх raw coverage files выполняется coverage combine и branch threshold60%.
+  четырёх raw coverage files выполняется coverage combine и branch threshold60%.
   Исходники app/bot/skinulis_logging и исключение tests остались прежними.
 - Сохраняются coverage.xml/txt artifacts. Raw coverage artifacts scoped по run_id,
   run_attempt и suite/shard; include-hidden-files=true, retention1day.
@@ -46,7 +46,7 @@ Production/AWS, secrets, variables, Environment и branch protection не изм
   PR images не пересекают production trust boundary; trusted Release сохраняет
   свою проверенную сборку и digest/source/revision.
 
-## Измерения
+## Измерения двухшардового эксперимента
 
 | Среда / шаг | До | После |
 |---|---:|---:|
@@ -79,9 +79,28 @@ Lint19с, types18с, coverage aggregate10с, final ci4с.
 ранние jobs сохраняли общий uv cache, integration/aggregate уже получили cache hit.
 Повторный cache-hit run фиксируется в описании PR. Полностью cold-system benchmark
 не выполнялся; новые и старые timings относятся к разным hosted runner-ам.
-Два shards сбалансированы по количеству, не по длительности: 245/147с; дополнительное
-идеальное ускорение не обещается. Цель <=10мин выполнена первым реальным CI;
-предпочтительный диапазон3–5мин также достигнут этим конкретным run.
+Два shards сбалансированы по количеству, не по длительности: 245/147с.
+[Повтор49170307710](https://github.com/inte11ectua1/skinulis/actions/runs/49170307710)
+с cache hit тоже8/8 success, но wall **377с (6:17)**; pytest durations322,93с/221,74с, jobs359с/253с; combined94,10%.
+Таким образом <=10мин выполнено, но предпочтительные3–5мин не стабильны.
+После этого выбран эксперимент с3 независимыми shards, а не сокрытие медленного run.
+
+## Выбранные три shards
+
+Code SHA `2903c8934e059f8ef0e3d571dd1c03f472ce5894`,
+[CI49171219837](https://github.com/inte11ectua1/skinulis/actions/runs/49171219837).
+**9/9 jobs success**, wall **301с (5:01)**, быстрее baseline621с на**51,53%**.
+Unit job109с (step102с), PostgreSQL jobs169с/109с/280с (steps141с/81с/244с),
+Docker53с, lint22с, types17с, coverage12с, ci4с. Branch coverage**94,10%**.
+Количество тестов/исходников не меняется:1411 unit +461 PG; пять прежних required
+checks сохранены. Дополнительный runner использует независимую PostgreSQL service;
+общей БД между workers нет.
+
+Это результат одного трёхшардового run; повтор на финальном head фиксируется в PR.
+По сравнению с лучшим двухшардовым4:58 разница мала и не выдаётся за статистическое
+преимущество. Shards по count не идеально сбалансированы по времени. Все измеренные
+новые runs укладываются в10мин; предпочтительные3–5мин пока не гарантированы при
+вариации hosted runners. Полностью холодный benchmark не выполнялся.
 
 ## Ревью release policy и безопасность
 
