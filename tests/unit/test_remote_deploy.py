@@ -279,3 +279,24 @@ def test_firstvds_transport_needs_no_aws_credentials(
     monkeypatch.setattr(subprocess, "run", run)
     assert remote.main() == 0
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+def test_auto_transport_requires_polling_and_explicit_operation(
+    ssh_env: None, monkeypatch: pytest.MonkeyPatch, allowed: bool
+) -> None:
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setenv("OPERATION", "auto-deploy")
+    monkeypatch.setenv("ENABLE_POLLING", "true" if allowed else "false")
+    calls: list[list[str]] = []
+
+    def run(args: list[str], **kwargs: Any) -> CompletedProcess[bytes]:
+        calls.append(args)
+        return CompletedProcess(args, 0, b"", b"")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert remote.main() == (0 if allowed else 1)
+    assert len(calls) == (2 if allowed else 0)
+    if allowed:
+        assert "--enable-polling" in calls[-1][-1]
+        assert "--rollback-compatible" not in calls[-1][-1]

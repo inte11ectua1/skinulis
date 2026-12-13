@@ -41,7 +41,11 @@ exclude = ['^\.venv/']
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = ["--strict-config", "--strict-markers", "--import-mode=importlib", "-m", "not integration"]
-markers = ["integration: requires an explicitly configured disposable PostgreSQL 17"]
+markers = [
+    "integration: requires an explicitly configured disposable PostgreSQL 17",
+    "schema_migration: needs an empty disposable database for schema changes",
+    "isolated_schema: needs a freshly migrated disposable database for DDL faults",
+]
 
 [tool.coverage.run]
 branch = true

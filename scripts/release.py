@@ -72,6 +72,53 @@ def protected_environment(value: dict[str, Any]) -> bool:
     )
 
 
+def automatic_environment(value: dict[str, Any]) -> bool:
+    """Require protected branches and no extra human deployment gate."""
+    policy = value.get("deployment_branch_policy") or {}
+    return (
+        value.get("can_admins_bypass") is False
+        and policy.get("protected_branches") is True
+        and policy.get("custom_branch_policies") is False
+        and isinstance(value.get("protection_rules"), list)
+        and all(
+            rule.get("type") == "branch_policy" for rule in value["protection_rules"]
+        )
+    )
+
+
+def approved_pull_request(target: str) -> bool:
+    """Auto deploy requires an independently reviewed PR for this exact merge."""
+    pulls = cast(list[dict[str, Any]], github(f"commits/{target}/pulls"))
+    for pull in pulls:
+        if not (
+            pull.get("merged_at")
+            and pull.get("merge_commit_sha") == target
+            and pull.get("base", {}).get("ref") == "main"
+            and pull.get("base", {}).get("repo", {}).get("full_name") == REPOSITORY
+        ):
+            continue
+        reviews = cast(
+            list[dict[str, Any]],
+            github(f"pulls/{int(pull['number'])}/reviews?per_page=100"),
+        )
+        # Fail closed on a full page; do not overlook a later dismissal/rejection.
+        if len(reviews) >= 100:
+            continue
+        latest: dict[str, dict[str, Any]] = {}
+        for review in reviews:
+            if review.get("state") in {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}:
+                latest[review.get("user", {}).get("login", "")] = review
+        if any(
+            login in {"inte11ectua1", "pylinolg-max", "Valeria18-new"}
+            and login != pull.get("user", {}).get("login")
+            and review.get("state") == "APPROVED"
+            and review.get("commit_id") == pull.get("head", {}).get("sha")
+            for login, review in latest.items()
+        ):
+            return True
+    return False
+
+
 def guard() -> None:
     if (
         os.environ["GITHUB_REPOSITORY"] != REPOSITORY
@@ -104,14 +151,25 @@ def guard() -> None:
         j["name"] for j in jobs if j["conclusion"] == "success"
     }:
         raise ValueError("Required CI jobs did not all succeed")
-    if os.environ.get("OPERATION") in {"deploy", "check-transport"}:
+    operation = os.environ.get("OPERATION")
+    enabled = os.environ.get("ROLLOUT_ENABLED") == "true"
+    if operation == "auto-deploy":
+        if (
+            kind != "workflow_run"
+            or run.get("event") != "push"
+            or not enabled
+            or os.environ.get("INPUT_SHA") != target
+            or command(["git", "rev-parse", "origin/main"]) != target
+            or not automatic_environment(github("environments/production"))
+            or not approved_pull_request(target)
+        ):
+            raise ValueError("Automatic rollout requires the latest trusted main")
+    elif operation in {"deploy", "check-transport"}:
+        policy = github("environments/production")
         if (
             kind != "workflow_dispatch"
-            or (
-                os.environ.get("OPERATION") == "deploy"
-                and os.environ.get("ROLLOUT_ENABLED") != "true"
-            )
-            or not protected_environment(github("environments/production"))
+            or (operation == "deploy" and not enabled)
+            or not (protected_environment(policy) or automatic_environment(policy))
         ):
             raise ValueError("Production rollout is disabled or unprotected")
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:

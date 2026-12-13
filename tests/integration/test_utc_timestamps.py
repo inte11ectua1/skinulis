@@ -16,7 +16,6 @@ from sqlalchemy.orm import sessionmaker
 
 from app.config import Settings
 from app.core.identity_tokens import new_secret
-from app.core.migrate import main as migrate
 from app.core.security import create_access_token
 from app.db import Database
 from app.main import create_app
@@ -30,7 +29,6 @@ pytestmark = pytest.mark.integration
 def timezone_client(
     database_url: URL, request: pytest.FixtureRequest
 ) -> Iterator[TestClient]:
-    assert migrate() == 0
     zone = str(request.param)
     application = create_app(Settings(_env_file=None))
     with TestClient(application) as client:

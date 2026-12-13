@@ -15,7 +15,7 @@ from app.config import Settings
 from app.core.security import create_access_token
 from app.main import create_app
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.schema_migration]
 HEAD = "0007_user_display_name"
 PREVIOUS = "0005_expense_replay_version"
 

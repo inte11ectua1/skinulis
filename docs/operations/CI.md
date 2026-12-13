@@ -1,3 +1,5 @@
+> **CI PR #93, 14.12.2026:** unit-tests и три integration shards выполняются параллельно; обязательный `tests` требует успеха всех и объединяет четыре raw coverage files с порогом branch60%. [Измерения и изоляция](../reviews/CI_OPTIMIZATION_2026-12-14.md), [автоматический CD](AUTOMATIC_CD.md). Старые последовательные команды ниже — историческая конфигурация.
+
 > **Актуализация 04.11.2026.** Main CI41824303985 на `c9ec9ce`: 5/5, 1382 unit +458 PostgreSQL, branch94,10%; fresh main protection strict/5 required checks, enforce_admins=false. Environment can_admins_bypass=false и approval deploy — отдельная защита, не PR APPROVED. Ничего в CI/protection этим docs PR не меняется.
 > [Текущий аудит и границы доказательств](../reviews/POST_RELEASE_AUDIT_2026-11-04.md).
 

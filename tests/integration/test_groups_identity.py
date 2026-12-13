@@ -22,7 +22,6 @@ from alembic import command
 from app.config import Settings
 from app.core.errors import ApiError
 from app.core.identity_tokens import new_secret, secret_digest, utc_now
-from app.core.migrate import main as migrate
 from app.core.security import create_access_token
 from app.main import create_app
 from app.models import Group, GroupInvite, GroupMember, TelegramLinkCode, User
@@ -93,7 +92,6 @@ def error(response: httpx.Response, status: int, code: str) -> None:
 
 @pytest.fixture
 def h(database_url: URL) -> Iterator[Harness]:
-    assert migrate() == 0
     engine = create_engine(database_url, hide_parameters=True)
     settings = Settings(_env_file=None)
     try:
@@ -105,6 +103,7 @@ def h(database_url: URL) -> Iterator[Harness]:
         engine.dispose()
 
 
+@pytest.mark.schema_migration
 def test_t05_upgrade_preserves_users_and_one_head(database_url: URL) -> None:
     config = Config("alembic.ini")
     command.upgrade(config, "0002_users")

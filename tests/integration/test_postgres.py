@@ -17,6 +17,7 @@ from app.main import create_app
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.schema_migration
 def test_migrations_on_empty_database_are_repeatable(database_url: URL) -> None:
     engine = create_engine(database_url)
     try:
@@ -63,6 +64,7 @@ def test_health_queries_real_postgres_and_releases_session(database_url: URL) ->
             assert pool.checkedout() == 0
 
 
+@pytest.mark.schema_migration
 def test_transaction_commit_rollback_and_close(database_url: URL) -> None:
     database = Database(Settings(_env_file=None))
     try:

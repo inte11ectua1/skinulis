@@ -1,3 +1,5 @@
+> **Автоматический rollout PR #93:** PR review → merge → trusted push-main CI → GHCR → FirstVDS, без второго approval Release. `PRODUCTION_ROLLOUT_ENABLED=true` — постоянный opt-in владельца на rollout и один polling; `false` запрещает новые выкладки. [Настройка и recovery](docs/operations/AUTOMATIC_CD.md). До merge, настройки GitHub и live evidence автоматический rollout **не подтверждён**.
+
 > **02.12.2026: production восстановлен на FirstVDS.** https://stimas03.clodocd.com · release `95894dd` · один Telegram polling. Первый запуск и повтор той же версии прошли защищённый Release; rollout flag возвращён в `false`. [Проверки и ограничения](docs/reviews/FIRSTVDS_PRODUCTION_2026-12-02.md). AWS-отчёты ниже — история.
 
 # Скинулись

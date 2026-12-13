@@ -14,6 +14,7 @@ from tests.integration.test_groups_identity import Harness
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.schema_migration
 def test_upgrade_preserves_legacy_identities(database_url: URL) -> None:
     config = Config("alembic.ini")
     command.upgrade(config, "0006_settlement_notification_claim")

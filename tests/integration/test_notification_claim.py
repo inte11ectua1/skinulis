@@ -186,6 +186,7 @@ def test_credentials_body_and_absent_public_endpoint(
     assert claim(client, h, sid).status_code == 200
 
 
+@pytest.mark.isolated_schema
 def test_database_failure_rolls_back_claim_without_leaking(
     h: Harness, client: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:
