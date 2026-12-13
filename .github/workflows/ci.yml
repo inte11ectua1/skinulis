@@ -101,7 +101,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0, 1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -138,7 +138,7 @@ jobs:
       - run: uv sync --frozen
       - run: uv lock --check
       - name: Select exhaustive integration shard
-        run: uv run python scripts/select_integration_shard.py --index "${{ matrix.shard }}" --count 2 --output shard-files.txt
+        run: uv run python scripts/select_integration_shard.py --index "${{ matrix.shard }}" --count 3 --output shard-files.txt
       - name: Integration tests (real PostgreSQL 17)
         run: |
           mapfile -t files < shard-files.txt
@@ -189,6 +189,7 @@ jobs:
           test -s coverage-data/.coverage.unit
           test -s coverage-data/.coverage.integration-0
           test -s coverage-data/.coverage.integration-1
+          test -s coverage-data/.coverage.integration-2
           uv run coverage combine coverage-data
           uv run coverage report --precision=2 --fail-under=60 | tee coverage.txt
           uv run coverage xml

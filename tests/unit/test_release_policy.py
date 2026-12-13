@@ -520,6 +520,12 @@ def test_parallel_suites_preserve_required_checks_and_complete_coverage() -> Non
     assert "--fail-under=60" in commands["tests"]
     assert '[[ "$UNIT" == success ]]' in commands["tests"]
     assert '[[ "$INTEGRATION" == success ]]' in commands["tests"]
+    assert jobs["integration-tests"]["strategy"]["matrix"]["shard"] == [0, 1, 2]
+    assert jobs["integration-tests"]["strategy"]["fail-fast"] is False
+    for index in range(3):
+        assert (
+            f"test -s coverage-data/.coverage.integration-{index}" in commands["tests"]
+        )
     assert "postgres" in jobs["integration-tests"]["services"]
     assert "TEST_DATABASE_URL" in jobs["integration-tests"]["env"]
     for name, suffix in (("unit-tests", "unit"), ("integration-tests", "integration")):
