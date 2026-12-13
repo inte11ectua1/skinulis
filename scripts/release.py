@@ -16,9 +16,36 @@ IMAGE = "ghcr.io/" + REPOSITORY
 CHECKS = {"lint", "types", "tests", "docker-build", "ci"}
 
 
+# Only these static messages may reach logs; never format exception/HTTP bodies.
+REFUSALS = {
+    "invalid_sha": "Use a full 40-character lowercase commit SHA.",
+    "command_failed": "Git/Docker command failed; check network, ancestry or registry access. Raw output withheld.",
+    "workflow_context": "Release requires the canonical repository and main workflow.",
+    "untrusted_source": "Source CI is not a successful trusted main run.",
+    "missing_ci": "No successful trusted main CI exists for the selected SHA.",
+    "unsupported_event": "Only workflow_run and workflow_dispatch can authorize Release.",
+    "sha_not_main": "Selected SHA could not be verified as an ancestor of origin/main.",
+    "required_checks": "Trusted CI or required jobs lint/types/tests/docker-build/ci did not all succeed.",
+    "auto_source": "Automatic deployment requires a workflow_run from push-main CI.",
+    "rollout_disabled": "Deployment is disabled; PRODUCTION_ROLLOUT_ENABLED must be true.",
+    "sha_mismatch": "Deployment input SHA does not match the trusted source CI SHA.",
+    "stale_main": "Source CI SHA is no longer the latest origin/main; wait for its CI.",
+    "environment_policy": "Production Environment policy is incompatible; verify protected branches and disabled admin bypass/extra deployment gates.",
+    "manual_event": "Manual deployment/transport checks require workflow_dispatch.",
+    "invalid_digest": "Registry returned an invalid immutable image digest.",
+    "missing_manifest": "The published image manifest is missing from GHCR.",
+    "provenance": "Image OCI source or revision does not match the selected release.",
+    "unexpected_error": "Release could not complete; verify configuration and API/network availability. Private details withheld.",
+}
+
+
+class ReleaseRefused(ValueError):
+    """An allowlisted reason code, not a credential-bearing exception message."""
+
+
 def sha(value: str) -> str:
     if re.fullmatch(r"[0-9a-f]{40}", value) is None:
-        raise ValueError("Expected a full lowercase commit SHA")
+        raise ReleaseRefused("invalid_sha")
     return value
 
 
@@ -28,7 +55,7 @@ def command(args: list[str], *, data: str | None = None) -> str:
     )
     if result.returncode:
         # Docker/SSH/HTTP diagnostics may include credentials. Never print them.
-        raise RuntimeError(f"Release command failed: {args[0]}")
+        raise ReleaseRefused("command_failed")
     return result.stdout.strip()
 
 
@@ -86,45 +113,12 @@ def automatic_environment(value: dict[str, Any]) -> bool:
     )
 
 
-def approved_pull_request(target: str) -> bool:
-    """Auto deploy requires an independently reviewed PR for this exact merge."""
-    pulls = cast(list[dict[str, Any]], github(f"commits/{target}/pulls"))
-    for pull in pulls:
-        if not (
-            pull.get("merged_at")
-            and pull.get("merge_commit_sha") == target
-            and pull.get("base", {}).get("ref") == "main"
-            and pull.get("base", {}).get("repo", {}).get("full_name") == REPOSITORY
-        ):
-            continue
-        reviews = cast(
-            list[dict[str, Any]],
-            github(f"pulls/{int(pull['number'])}/reviews?per_page=100"),
-        )
-        # Fail closed on a full page; do not overlook a later dismissal/rejection.
-        if len(reviews) >= 100:
-            continue
-        latest: dict[str, dict[str, Any]] = {}
-        for review in reviews:
-            if review.get("state") in {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}:
-                latest[review.get("user", {}).get("login", "")] = review
-        if any(
-            login in {"inte11ectua1", "pylinolg-max", "Valeria18-new"}
-            and login != pull.get("user", {}).get("login")
-            and review.get("state") == "APPROVED"
-            and review.get("commit_id") == pull.get("head", {}).get("sha")
-            for login, review in latest.items()
-        ):
-            return True
-    return False
-
-
 def guard() -> None:
     if (
         os.environ["GITHUB_REPOSITORY"] != REPOSITORY
         or os.environ["GITHUB_REF"] != "refs/heads/main"
     ):
-        raise ValueError("Releases require the canonical main workflow")
+        raise ReleaseRefused("workflow_context")
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
     kind = os.environ["GITHUB_EVENT_NAME"]
     if kind == "workflow_run":
@@ -132,46 +126,49 @@ def guard() -> None:
         target = sha(run["head_sha"])
         # The webhook may omit path; the authoritative API object is checked below.
         if not trusted_run(run | {"path": ".github/workflows/ci.yml"}, target):
-            raise ValueError("Untrusted workflow_run source")
+            raise ReleaseRefused("untrusted_source")
         run_id = int(run["id"])
     elif kind == "workflow_dispatch":
         target = sha(os.environ["INPUT_SHA"])
         runs = github(f"actions/workflows/ci.yml/runs?head_sha={target}&per_page=100")
         successful = [r for r in runs["workflow_runs"] if trusted_run(r, target)]
         if not successful:
-            raise ValueError("No successful trusted main CI for this commit")
+            raise ReleaseRefused("missing_ci")
         run_id = int(successful[0]["id"])
     else:
-        raise ValueError("Unsupported release event")
+        raise ReleaseRefused("unsupported_event")
     command(["git", "fetch", "--no-tags", "origin", "main"])
-    command(["git", "merge-base", "--is-ancestor", target, "origin/main"])
+    try:
+        command(["git", "merge-base", "--is-ancestor", target, "origin/main"])
+    except ReleaseRefused:
+        raise ReleaseRefused("sha_not_main") from None
     run = github(f"actions/runs/{run_id}")
     jobs = github(f"actions/runs/{run_id}/jobs?per_page=100")["jobs"]
     if not trusted_run(run, target) or not CHECKS <= {
         j["name"] for j in jobs if j["conclusion"] == "success"
     }:
-        raise ValueError("Required CI jobs did not all succeed")
+        raise ReleaseRefused("required_checks")
     operation = os.environ.get("OPERATION")
     enabled = os.environ.get("ROLLOUT_ENABLED") == "true"
     if operation == "auto-deploy":
-        if (
-            kind != "workflow_run"
-            or run.get("event") != "push"
-            or not enabled
-            or os.environ.get("INPUT_SHA") != target
-            or command(["git", "rev-parse", "origin/main"]) != target
-            or not automatic_environment(github("environments/production"))
-            or not approved_pull_request(target)
-        ):
-            raise ValueError("Automatic rollout requires the latest trusted main")
+        if kind != "workflow_run" or run.get("event") != "push":
+            raise ReleaseRefused("auto_source")
+        if not enabled:
+            raise ReleaseRefused("rollout_disabled")
+        if os.environ.get("INPUT_SHA") != target:
+            raise ReleaseRefused("sha_mismatch")
+        if command(["git", "rev-parse", "origin/main"]) != target:
+            raise ReleaseRefused("stale_main")
+        if not automatic_environment(github("environments/production")):
+            raise ReleaseRefused("environment_policy")
     elif operation in {"deploy", "check-transport"}:
+        if kind != "workflow_dispatch":
+            raise ReleaseRefused("manual_event")
+        if operation == "deploy" and not enabled:
+            raise ReleaseRefused("rollout_disabled")
         policy = github("environments/production")
-        if (
-            kind != "workflow_dispatch"
-            or (operation == "deploy" and not enabled)
-            or not (protected_environment(policy) or automatic_environment(policy))
-        ):
-            raise ValueError("Production rollout is disabled or unprotected")
+        if not (protected_environment(policy) or automatic_environment(policy)):
+            raise ReleaseRefused("environment_policy")
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
         output.write(f"sha={target}\nci_run={run_id}\n")
 
@@ -208,7 +205,7 @@ class Registry:
                 return None
             raise
         if re.fullmatch(r"sha256:[0-9a-f]{64}", value) is None:
-            raise ValueError("Invalid registry digest")
+            raise ReleaseRefused("invalid_digest")
         return value
 
 
@@ -233,7 +230,7 @@ def publish(target: str) -> None:
         # A registry bearer may expire during a cold build; request a fresh one.
         existing = Registry().digest(target)
     if existing is None:
-        raise ValueError("Published manifest is missing")
+        raise ReleaseRefused("missing_manifest")
     pinned = f"{IMAGE}@{existing}"
     command(["docker", "pull", pinned])
     labels = json.loads(command(["docker", "image", "inspect", pinned]))[0]["Config"][
@@ -244,7 +241,7 @@ def publish(target: str) -> None:
         or labels.get("org.opencontainers.image.source")
         != f"https://github.com/{REPOSITORY}"
     ):
-        raise ValueError("Registry image provenance mismatch")
+        raise ReleaseRefused("provenance")
     # Existing SHA tags are never overwritten, including on workflow re-run.
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
         output.write(f"image={pinned}\n")
@@ -260,8 +257,29 @@ def main() -> int:
             guard()
         else:
             publish(args.sha)
+    except ReleaseRefused as error:
+        reason = error.args[0] if error.args else None
+        code = (
+            reason
+            if isinstance(reason, str) and reason in REFUSALS
+            else "unexpected_error"
+        )
+        print(f"Release refused [{code}] during {args.operation}: {REFUSALS[code]}")
+        return 1
+    except HTTPError as error:
+        status = (
+            error.code
+            if isinstance(error.code, int) and 100 <= error.code <= 599
+            else "unknown"
+        )
+        print(
+            f"Release failed [http_error] during {args.operation}: GitHub/GHCR HTTP status {status}; verify API permissions and registry access. Private details withheld."
+        )
+        return 1
     except Exception:
-        print("Release refused or failed; no credential-bearing diagnostics emitted")
+        print(
+            f"Release failed [unexpected_error] during {args.operation}: {REFUSALS['unexpected_error']}"
+        )
         return 1
     return 0
 

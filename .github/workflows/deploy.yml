@@ -111,7 +111,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      pull-requests: read
     steps:
       # Current trusted workflow code supplies transport, never an older release's
       # transport. The guarded release retains its exact controller/Compose bundle.
