@@ -24,7 +24,6 @@ pytestmark = pytest.mark.integration
 
 @pytest.fixture
 def client(database_url: URL) -> Iterator[TestClient]:
-    assert migrate() == 0
     with TestClient(create_app(Settings(_env_file=None))) as instance:
         yield instance
 
@@ -34,6 +33,7 @@ def password() -> str:
     return secrets.token_urlsafe(24)
 
 
+@pytest.mark.schema_migration
 def test_users_migration_and_metadata(database_url: URL) -> None:
     assert migrate() == 0 and migrate() == 0
     configuration = Config("alembic.ini")
@@ -275,6 +275,7 @@ def test_concurrent_registration_is_atomic(
         engine.dispose()
 
 
+@pytest.mark.schema_migration
 def test_schema_supports_signed_bigint_fk_without_history_cascade(
     database_url: URL,
 ) -> None:

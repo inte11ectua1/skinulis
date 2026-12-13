@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 
 from alembic import command
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.schema_migration]
 
 
 def test_upgrade_legacy_financial_data_repeat_check_and_downgrade(

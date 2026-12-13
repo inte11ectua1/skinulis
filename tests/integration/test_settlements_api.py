@@ -431,6 +431,7 @@ def test_filters_before_pagination_and_stable_created_id_order(
 
 
 @pytest.mark.parametrize("operation", ["create", "confirm", "reject", "cancel"])
+@pytest.mark.isolated_schema
 def test_real_database_error_rolls_back_entire_mutation(
     h: Harness, client: TestClient, operation: str
 ) -> None:

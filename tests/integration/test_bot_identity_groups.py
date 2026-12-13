@@ -21,7 +21,6 @@ from pydantic import SecretStr
 from sqlalchemy.engine import URL
 
 from app.config import Settings
-from app.core.migrate import main as migrate
 from app.main import create_app
 from bot.api_client import ApiClient, ApiError
 from bot.button_theme import plain_label
@@ -38,7 +37,6 @@ def anyio_backend() -> str:
 
 @pytest.fixture
 async def local_api(database_url: URL) -> AsyncIterator[tuple[str, Settings]]:
-    assert migrate() == 0
     settings = Settings(_env_file=None)
     application = create_app(settings)
     # Reserve the actual port rather than guess an unused one. Access logs off.

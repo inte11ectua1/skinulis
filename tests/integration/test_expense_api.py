@@ -18,7 +18,6 @@ from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.core.migrate import main as migrate
 from app.core.security import create_access_token
 from app.db import Database
 from app.main import create_app
@@ -104,7 +103,6 @@ def error(response: httpx.Response, status: int, code: str) -> None:
 
 @pytest.fixture
 def a(database_url: URL) -> Iterator[API]:
-    assert migrate() == 0
     settings = Settings(_env_file=None)
     app = create_app(settings)
     with TestClient(app) as client:

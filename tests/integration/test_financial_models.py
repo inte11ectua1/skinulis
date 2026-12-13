@@ -26,7 +26,6 @@ from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
 from alembic import command
-from app.core.migrate import main as migrate
 from app.models import (
     Base,
     Expense,
@@ -148,7 +147,6 @@ def seed_identity(
 
 @pytest.fixture
 def finance(database_url: URL) -> Iterator[FinanceDB]:
-    assert migrate() == 0
     engine = create_engine(database_url, hide_parameters=True)
     try:
         group, other_group, owner, member, outsider, newcomer = seed_identity(engine)
@@ -259,6 +257,7 @@ def rejected_insert(
     assert error.value.orig.diag.constraint_name in expected
 
 
+@pytest.mark.schema_migration
 def test_upgrade_preserves_identity_and_downgrade_only_removes_finance(
     database_url: URL,
 ) -> None:

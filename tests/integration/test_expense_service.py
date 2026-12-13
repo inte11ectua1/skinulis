@@ -16,7 +16,6 @@ from sqlalchemy.exc import IntegrityError
 
 from app.config import Settings
 from app.core.errors import ApiError
-from app.core.migrate import main as migrate
 from app.db import Database
 from app.models import (
     Expense,
@@ -70,7 +69,6 @@ def h(database_url: URL) -> Iterator[Harness]:
     assert database_url.database and database_url.database.startswith(
         "skinulis_t03_test_"
     )
-    assert migrate() == 0
     database = Database(Settings(_env_file=None))
     try:
         with database.sessions() as session, session.begin():
