@@ -1,24 +1,26 @@
 # Автоматический CI/CD на FirstVDS
 
-Изменение PR #93. До merge, настройки GitHub и первого успешного автоматического
-rollout это **подготовленная реализация, а не подтверждённый production deploy**.
+Политика владельца от14.12.2026: merge в main и зелёного trusted CI достаточно
+для автоматического Release. PR #93 merged; [Release49174802439](https://github.com/inte11ectua1/skinulis/actions/runs/49174802439)
+остановился до SSH из-за дополнительного PR approval gate. Исправление удаляет этот
+gate; успешный live rollout необходимо подтвердить отдельно после merge исправления.
 
 ## Путь выпуска
 
-`PR → PR CI → независимый code approval → merge → push-main CI → Release publish
+`PR → PR CI → merge по существующим правилам ветки → push-main CI → Release publish
 → automatic deploy → migrations → health/version/HTTPS`.
 
 Оба CI сохранены. PR job не получает production secrets и не публикует образы.
 Release запускается только от успешного trusted push-main CI канонического repo;
 CI из fork/PR, красный, skipped или неполный набор обязательных jobs не разрешает
 выпуск. Перед SSH guard повторно сверяет trusted CI, точный SHA, актуальный main,
-Environment policy и merged PR с approval другого участника команды на последний
-head commit PR. Dismissed/stale/changes-requested/self/outsider review не подходит.
-При 100 reviews guard отказывает, чтобы не пропустить поздний отзыв за страницей API.
+Environment policy и rollout flag. Наличие/личность reviewer, список approvals и
+связь merge SHA с PR через GitHub API не проверяются. Branch protection остаётся
+источником правил merge; Release не добавляет к ним отдельного approval gate.
 
 GHCR publication сохраняет SHA tag write-once, проверку OCI source/revision и digest.
-Только deploy job получает Environment SSH secrets. Дополнительное разрешение
-`pull-requests: read` нужно для проверки PR/reviews; новых write permissions нет.
+Только deploy job получает Environment SSH secrets. Для guard достаточно
+`contents: read` и `actions: read`; ненужное `pull-requests: read` удалено.
 Pinned ED25519 host key, отдельный deploy key, safe bundle, concurrency без отмены
 миграций и server-side flock сохранены. Автоматический downgrade/restore БД запрещён.
 Прежний controller может вернуть предыдущий image при ошибке только если revision
@@ -28,30 +30,37 @@ Pinned ED25519 host key, отдельный deploy key, safe bundle, concurrency
 бот: controller останавливает старых writers, выполняет миграции, запускает текущую
 версию и проверяет HTTPS/version. Есть краткая остановка API/бота; это не zero-downtime.
 
-## Однократные действия владельца после review/merge
+## Текущее состояние и запуск после merge
 
-1. Settings → Branches → main protection: сохранить один approving review,
-   dismiss stale approvals, strict required checks `lint`, `types`, `tests`,
-   `docker-build`, `ci`; сохранить запреты force-push/delete и resolve conversations.
-   Включить **Do not allow bypassing the above settings** (enforce_admins=true).
-   На read-only срезе 14.12 enforce_admins=false; агент защиту не менял.
-2. Settings → Environments → production: deployment branches — **Protected branches
-   only**; убрать Required reviewers и wait timer. Это снимает повторное approval
-   релиза, не PR review. Не разрешать admin bypass; guard требует can_admins_bypass=false.
-   Существующие SSH_HOST/USER/PORT/DEPLOY_DIR и SSH secrets оставить без изменений.
-3. На read-only срезе 14.12 repository flag уже **true**; агент его не менял.
-   Сначала убедиться в успешном push-main CI и publish нового SHA. Затем Settings →
-   Secrets and variables → Actions → Variables: `PRODUCTION_ROLLOUT_ENABLED=true`.
-   Это **постоянное согласие владельца** на следующие trusted main deployments и
-   один live polling. Само изменение flag не запускает workflow задним числом.
-4. Для первой проверки владелец может явно запустить Release из main с `sha` полного
-   проверенного commit, `operation=deploy`, `enable_polling=true`,
-   `rollback_compatible=false`. Это ручная проверка, не evidence автоматического
-   trigger. Настоящий auto deploy нужно отдельно подтвердить после следующего
-   reviewed merge и successful push-main CI: без workflow_dispatch и release approval.
+- Branch protection не менять. На срезе14.12 остаются strict required checks5,
+  required approvals1 и enforce_admins=false. Возможность администратора обойти
+  правила main — известное ограничение; Release самостоятельно reviews не проверяет.
+- Production Environment уже настроен: Protected branches only, без Required
+  reviewers/wait timer, can_admins_bypass=false. SSH destination variables и secrets
+  остаются прежними; дополнительные ручные approval релиза не нужны.
+- Repository flag уже true и этим исправлением не меняется. Это постоянное разрешение
+  владельца на новые trusted main deployments с одним polling. False запрещает новые
+  выкладки, не останавливая работающую версию.
+- После merge исправления дождаться нового push-main CI и **нового** Release
+  event=workflow_run. Обычный путь не требует workflow_dispatch. Перезапуск старого
+  failed Release может снова использовать старый transport; не считать его проверкой
+  исправленного workflow. Из PR-ветки production не выкладывается.
+- При необходимости остаются manual publish/check-transport/deploy с полным
+  проверенным main SHA, explicit polling и rollback_compatible=false.
 
-Не запускать deploy из PR-ветки. Агент в рамках PR #93 не меняет GitHub settings,
-rollout flag и production; merge выполняет владелец после независимого review.
+Агент не выполняет merge и не меняет branch protection. Новая политика относится
+к Release, не отменяет существующие настройки GitHub или учебные требования ревью.
+
+## Диагностика отказов
+
+Release печатает статический reason code и понятное сообщение: например,
+`rollout_disabled`, `stale_main`, `sha_mismatch`, `required_checks`,
+`environment_policy`, `provenance`. Это позволяет отличить несовпадение SHA,
+неуспешный CI, выключенный flag и неподходящую политику Environment.
+HTTP-ошибки содержат только числовой статус и совет проверить permissions/access.
+Не печатаются тексты произвольных исключений, HTTP bodies/headers, токены,
+Git/Docker stderr или приватная конфигурация. Неизвестные ошибки дают
+`unexpected_error`, без traceback/credentials.
 
 ## Отключение и восстановление
 
@@ -71,7 +80,8 @@ restore поверх рабочей БД, смену volumes или автома
 
 ## Приёмка после merge
 
-- PR approved другим участником; PR и push-main CI зелёные.
+- PR и push-main CI зелёные; merge выполнен согласно действующим GitHub rules.
+  Release не проверяет approvals и не ограничивает личность reviewer.
 - Release event=workflow_run, source CI event=push/main, SHA совпадает с latest main.
 - Guard/publish/deploy success без дополнительного Environment approval.
 - OCI revision и deployed digest совпадают с опубликованными.

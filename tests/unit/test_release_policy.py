@@ -335,7 +335,6 @@ def test_workflows_keep_pr_secrets_out_and_allow_trusted_auto_deploy() -> None:
     assert deploy["permissions"] == {
         "contents": "read",
         "actions": "read",
-        "pull-requests": "read",
     }
     assert all(
         "id-token" not in cd["jobs"][name]["permissions"]
@@ -387,8 +386,6 @@ def test_automatic_rollout_requires_latest_trusted_push(
     if case == "manual":
         monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
 
-    monkeypatch.setattr(release, "approved_pull_request", lambda target: True)
-
     def config(path: str) -> dict[str, Any]:
         if path == "environments/production":
             return environment() | {
@@ -411,92 +408,18 @@ def test_automatic_rollout_requires_latest_trusted_push(
         release.guard()
         assert guard_env.exists()
     else:
-        with pytest.raises(ValueError):
+        with pytest.raises(release.ReleaseRefused) as caught:
             release.guard()
+        expected = {
+            "disabled": "rollout_disabled",
+            "stale": "stale_main",
+            "wrong_sha": "sha_mismatch",
+            "manual": "auto_source",
+            "reviewers": "environment_policy",
+            "ci_manual": "auto_source",
+        }
+        assert caught.value.args == (expected[case],)
         assert not guard_env.exists()
-
-
-@pytest.mark.parametrize(
-    "case",
-    [
-        "valid",
-        "author",
-        "outsider",
-        "stale_review",
-        "dismissed",
-        "rejected",
-        "unmerged",
-        "wrong_merge",
-        "wrong_base",
-        "wrong_repo",
-        "missing",
-        "full_page",
-    ],
-)
-def test_automatic_rollout_requires_independent_exact_pr_review(
-    monkeypatch: pytest.MonkeyPatch, case: str
-) -> None:
-    pull: dict[str, Any] = dict(
-        number=93,
-        merged_at="2026-12-14T00:00:00Z",
-        merge_commit_sha=SHA,
-        base=dict(ref="main", repo=dict(full_name=release.REPOSITORY)),
-        head=dict(sha="d" * 40),
-        user=dict(login="inte11ectua1"),
-    )
-    review = dict(state="APPROVED", commit_id="d" * 40, user=dict(login="pylinolg-max"))
-    if case in {"author", "outsider"}:
-        review["user"] = dict(login="inte11ectua1" if case == "author" else "outsider")
-    if case == "stale_review":
-        review["commit_id"] = "e" * 40
-    if case == "unmerged":
-        pull["merged_at"] = None
-    if case == "wrong_merge":
-        pull["merge_commit_sha"] = "e" * 40
-    if case == "wrong_base":
-        pull["base"]["ref"] = "feature"
-    if case == "wrong_repo":
-        pull["base"]["repo"]["full_name"] = "fork/skinulis"
-    reviews = [review]
-    if case in {"dismissed", "rejected"}:
-        reviews.append(
-            review
-            | {"state": "DISMISSED" if case == "dismissed" else "CHANGES_REQUESTED"}
-        )
-    if case == "full_page":
-        reviews = [review] * 100
-    if case == "missing":
-        reviews = []
-
-    monkeypatch.setattr(
-        release,
-        "github",
-        lambda path: [pull] if path.startswith("commits/") else reviews,
-    )
-    assert release.approved_pull_request(SHA) is (case == "valid")
-
-
-def test_missing_pr_approval_blocks_automatic_guard(
-    guard_env: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("OPERATION", "auto-deploy")
-    monkeypatch.setenv("ROLLOUT_ENABLED", "true")
-    monkeypatch.setattr(
-        release, "command", lambda args: SHA if "rev-parse" in args else ""
-    )
-    monkeypatch.setattr(
-        release,
-        "github",
-        lambda path: (
-            environment() | {"protection_rules": []}
-            if path == "environments/production"
-            else api(path)
-        ),
-    )
-    monkeypatch.setattr(release, "approved_pull_request", lambda target: False)
-    with pytest.raises(ValueError):
-        release.guard()
-    assert not guard_env.exists()
 
 
 def test_parallel_suites_preserve_required_checks_and_complete_coverage() -> None:
@@ -541,3 +464,91 @@ def test_parallel_suites_preserve_required_checks_and_complete_coverage() -> Non
         assert upload["with"]["include-hidden-files"] is True
         assert upload["with"]["if-no-files-found"] == "error"
     assert not any(j.get("continue-on-error") for j in jobs.values())
+
+
+def test_auto_deploy_uses_merged_main_ci_without_requesting_pr_or_review_metadata(
+    guard_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPERATION", "auto-deploy")
+    monkeypatch.setenv("ROLLOUT_ENABLED", "true")
+    monkeypatch.setattr(
+        release, "command", lambda args: SHA if "rev-parse" in args else ""
+    )
+    requests: list[str] = []
+
+    def only_ci_and_environment(path: str) -> dict[str, Any]:
+        requests.append(path)
+        assert path in {
+            "actions/runs/99",
+            "actions/runs/99/jobs?per_page=100",
+            "environments/production",
+        }
+        return (
+            environment() | {"protection_rules": []}
+            if path == "environments/production"
+            else api(path)
+        )
+
+    monkeypatch.setattr(release, "github", only_ci_and_environment)
+    release.guard()
+    assert guard_env.read_text() == f"sha={SHA}\nci_run=99\n"
+    assert len(requests) == 3
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "rollout_disabled",
+        "stale_main",
+        "environment_policy",
+        "required_checks",
+        "provenance",
+    ],
+)
+def test_release_reports_allowlisted_refusal_reason(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], reason: str
+) -> None:
+    monkeypatch.setattr("sys.argv", ["release", "guard"])
+
+    def deny() -> None:
+        raise release.ReleaseRefused(reason)
+
+    monkeypatch.setattr(release, "guard", deny)
+    assert release.main() == 1
+    out = capsys.readouterr()
+    assert reason in out.out and release.REFUSALS[reason] in out.out
+    assert not out.err
+
+
+@pytest.mark.parametrize("kind", ["unexpected", "unknown_reason", "http"])
+def test_release_diagnostics_never_echo_private_exception_data(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], kind: str
+) -> None:
+    private = secrets.token_urlsafe(48)
+    monkeypatch.setattr("sys.argv", ["release", "guard"])
+
+    def fail() -> None:
+        if kind == "unknown_reason":
+            raise release.ReleaseRefused(private)
+        if kind == "http":
+            headers = Message()
+            headers["Authorization"] = "Bearer " + private
+            raise HTTPError(
+                "https://example.invalid/" + private,
+                403,
+                private,
+                headers,
+                io.BytesIO(private.encode()),
+            )
+        raise RuntimeError(private)
+
+    monkeypatch.setattr(release, "guard", fail)
+    assert release.main() == 1
+    output = capsys.readouterr()
+    assert private not in output.out + output.err
+    assert "Traceback" not in output.out + output.err
+    assert (
+        "http_error" in output.out
+        if kind == "http"
+        else "unexpected_error" in output.out
+    )

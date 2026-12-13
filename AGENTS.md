@@ -1,4 +1,4 @@
-> **Автоматический rollout PR #93:** PR review → merge → trusted push-main CI → GHCR → FirstVDS, без второго approval Release. `PRODUCTION_ROLLOUT_ENABLED=true` — постоянный opt-in владельца на rollout и один polling; `false` запрещает новые выкладки. [Настройка и recovery](docs/operations/AUTOMATIC_CD.md). До merge, настройки GitHub и live evidence автоматический rollout **не подтверждён**.
+> **Политика rollout 14.12.2026:** merge в `main` → successful trusted push-main CI → GHCR → FirstVDS. Release не проверяет наличие approval или личность ревьюера PR; условия merge определяет существующая branch protection, которая этим изменением не меняется. `PRODUCTION_ROLLOUT_ENABLED=true` разрешает автоматический rollout и один polling. [Порядок и диагностика](docs/operations/AUTOMATIC_CD.md). Успех live deployment подтверждается отдельно после merge исправления.
 
 > **Актуализация 02.12.2026:** production на FirstVDS, release `95894dd`, один polling; [evidence и ограничения](docs/reviews/FIRSTVDS_PRODUCTION_2026-12-02.md). AWS-срезы ниже исторические. Новые rollout требуют отдельного разрешения.
 
